@@ -15,6 +15,7 @@ import ru.assetflow.dto.fixedAsset.AssetTechnicalInfoRequest;
 import ru.assetflow.dto.fixedAsset.AssetTechnicalInfoResponse;
 import ru.assetflow.dto.fixedAsset.FixedAssetRequest;
 import ru.assetflow.service.AssetCategory.AssetCategoryService;
+import ru.assetflow.service.ai.AssetImageAnalysisService;
 import ru.assetflow.service.fixedAsset.FixedAssetService;
 import ru.assetflow.dto.fixedAsset.FixedAssetResponse;
 import com.vaadin.flow.component.dialog.Dialog;
@@ -22,7 +23,10 @@ import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.datepicker.DatePicker;
+import com.vaadin.flow.component.upload.Upload;
+import com.vaadin.flow.server.streams.UploadHandler;
 
+import com.vaadin.flow.component.html.Span;
 import java.math.BigDecimal;
 
 
@@ -33,14 +37,16 @@ public class FixedAssetView extends VerticalLayout {
 
     private final FixedAssetService fixedAssetService;
     private final AssetCategoryService assetCategoryService;
+    private final AssetImageAnalysisService assetImageAnalysisService;
 
     private final Grid<FixedAssetResponse> grid =
             new Grid<>(FixedAssetResponse.class, false);
 
 
-    public FixedAssetView(FixedAssetService fixedAssetService, AssetCategoryService assetCategoryService) {
+    public FixedAssetView(FixedAssetService fixedAssetService, AssetCategoryService assetCategoryService, AssetImageAnalysisService assetImageAnalysisService) {
         this.fixedAssetService = fixedAssetService;
         this.assetCategoryService = assetCategoryService;
+        this.assetImageAnalysisService = assetImageAnalysisService;
 
         H1 title = new H1("Основные средства");
 
@@ -88,6 +94,7 @@ public class FixedAssetView extends VerticalLayout {
             FixedAssetResponse selectedAsset = event.getItem();
             openAssetDialog(selectedAsset);
         });
+
     }
 
     private void openAssetDialog(FixedAssetResponse asset) {
@@ -146,6 +153,23 @@ public class FixedAssetView extends VerticalLayout {
 
         TextArea technicalDescriptionField =
                 new TextArea("Техническое описание");
+
+        Upload upload = new Upload(
+                UploadHandler.inMemory((metadata, data) -> {
+                    // Здесь позже обработаем фотографию
+                })
+        );
+
+        upload.setAcceptedFileTypes("image/jpeg", "image/png");
+        upload.setMaxFiles(1);
+        upload.setMaxFileSize(10 * 1024 * 1024);
+        upload.setDropLabel(new Span("Перетащите фотографию или выберите файл"));
+
+        upload.setAcceptedFileTypes("image/jpeg", "image/png");
+        upload.setMaxFiles(1);
+        upload.setMaxFileSize(10 * 1024 * 1024);
+        upload.setDropLabel(new Span("Перетащите фотографию или выберите файл"));
+
         // 3. Создание диалога
         Dialog dialog = new Dialog();
         dialog.setHeaderTitle(
@@ -215,6 +239,7 @@ public class FixedAssetView extends VerticalLayout {
                                 ? technicalInfo.getTechnicalDescription() : ""
                 );
             }
+
         }
 
         // 4. Создание кнопки сохранения
@@ -328,7 +353,8 @@ public class FixedAssetView extends VerticalLayout {
                 serialNumberField,
                 passportNumberField,
                 passportDateField,
-                technicalDescriptionField
+                technicalDescriptionField,
+                upload
         );
 
         dialog.getFooter().add(saveButton);
