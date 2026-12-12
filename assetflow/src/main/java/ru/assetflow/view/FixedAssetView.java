@@ -10,11 +10,13 @@ import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
+import ru.assetflow.dto.ai.AssetImageAnalysisResponse;
 import ru.assetflow.dto.assetCategory.AssetCategoryResponse;
 import ru.assetflow.dto.fixedAsset.AssetTechnicalInfoRequest;
 import ru.assetflow.dto.fixedAsset.AssetTechnicalInfoResponse;
 import ru.assetflow.dto.fixedAsset.FixedAssetRequest;
 import ru.assetflow.service.AssetCategory.AssetCategoryService;
+import ru.assetflow.service.ai.AssetImageAnalysisService;
 import ru.assetflow.service.fixedAsset.FixedAssetService;
 import ru.assetflow.dto.fixedAsset.FixedAssetResponse;
 import com.vaadin.flow.component.dialog.Dialog;
@@ -22,25 +24,36 @@ import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.textfield.IntegerField;
 import com.vaadin.flow.component.textfield.BigDecimalField;
 import com.vaadin.flow.component.datepicker.DatePicker;
+import com.vaadin.flow.component.upload.Upload;
+import com.vaadin.flow.server.streams.UploadHandler;
+
+
+import com.vaadin.flow.component.html.Span;
+import ru.assetflow.service.s3.S3StorageService;
 
 import java.math.BigDecimal;
 
-
 @Route("fixed-asset")
 @PageTitle("Основные средства")
-
 public class FixedAssetView extends VerticalLayout {
 
     private final FixedAssetService fixedAssetService;
     private final AssetCategoryService assetCategoryService;
+    private final AssetImageAnalysisService assetImageAnalysisService;
+    private final S3StorageService s3StorageService;
+    private String uploadedImageKey;
+
 
     private final Grid<FixedAssetResponse> grid =
             new Grid<>(FixedAssetResponse.class, false);
 
 
-    public FixedAssetView(FixedAssetService fixedAssetService, AssetCategoryService assetCategoryService) {
+    public FixedAssetView(FixedAssetService fixedAssetService, AssetCategoryService assetCategoryService, AssetImageAnalysisService assetImageAnalysisService, S3StorageService s3StorageService) {
         this.fixedAssetService = fixedAssetService;
         this.assetCategoryService = assetCategoryService;
+        this.assetImageAnalysisService = assetImageAnalysisService;
+        this.s3StorageService = s3StorageService;
+
 
         H1 title = new H1("Основные средства");
 
@@ -88,11 +101,13 @@ public class FixedAssetView extends VerticalLayout {
             FixedAssetResponse selectedAsset = event.getItem();
             openAssetDialog(selectedAsset);
         });
+
     }
 
     private void openAssetDialog(FixedAssetResponse asset) {
-
-        // 1. Создаём поле выбора категории
+        // Сбрасывается ключ фотографии от предыдущего диалога
+        uploadedImageKey = null;
+        // 1. Создаётся поле выбора категории
         ComboBox<AssetCategoryResponse> categoryComboBox =
                 new ComboBox<>("Категория");
 
@@ -102,7 +117,7 @@ public class FixedAssetView extends VerticalLayout {
         );
         categoryComboBox.setWidthFull();
 
-        // 2. Создаём остальные поля
+        // 2. Создаются остальные поля
         TextField inventoryNumberField =
                 new TextField("Инвентарный номер");
 
@@ -146,6 +161,116 @@ public class FixedAssetView extends VerticalLayout {
 
         TextArea technicalDescriptionField =
                 new TextArea("Техническое описание");
+
+        Upload upload = new Upload(
+                UploadHandler.inMemory((metadata, data) -> {
+
+                    byte[] imageBytes = data;
+
+                    String key = s3StorageService.upload(
+                            data,
+                            metadata.fileName(),
+                            metadata.contentType()
+                    );
+
+                    uploadedImageKey = key;
+
+                    getUI().ifPresent(ui -> ui.access(() ->
+                            Notification.show(
+                                    "Фотография загружена в S3. Ключ: " + key
+                            )
+                    ));
+                })
+        );
+
+        upload.setAcceptedFileTypes(
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+                "application/pdf",
+                "image/tiff"
+        );
+        upload.setMaxFiles(1);
+        upload.setMaxFileSize(10 * 1024 * 1024);
+        upload.setDropLabel(new Span("Перетащите фотографию или выберите файл"));
+        Button analyzeButton = new Button(
+                "Распознать по фотографии",
+                event -> {
+                    if (uploadedImageKey == null || uploadedImageKey.isBlank()) {
+                        Notification.show("Сначала загрузите фотографию");
+                        return;
+                    }
+
+                    try {
+                        AssetImageAnalysisResponse result =
+                                assetImageAnalysisService.analyze(uploadedImageKey);
+                        // Наименование основного средства
+                        if (result.assetName() != null && !result.assetName().isBlank()) {
+                            nameField.setValue(result.assetName());
+                        }
+
+                       // Первоначальная стоимость без НДС
+                        if (result.initialCost() != null) {
+                            initialCostField.setValue(result.initialCost());
+                        }
+
+                        // Дата приобретения
+                        if (result.acquisitionDate() != null) {
+                            acquisitionDateField.setValue(result.acquisitionDate());
+                        }
+                        //Срок полезного использования
+                        if (result.accountingUsefulLifeMonths() != null) {
+                            accountingLifeField.setValue(
+                                    result.accountingUsefulLifeMonths()
+                            );
+                        }
+                        //  технические характеристики
+                        manufacturerField.setValue(
+                                result.manufacturer() != null
+                                        ? result.manufacturer() : ""
+                        );
+
+                        modelField.setValue(
+                                result.model() != null
+                                        ? result.model() : ""
+                        );
+
+                        serialNumberField.setValue(
+                                result.serialNumber() != null
+                                        ? result.serialNumber() : ""
+                        );
+
+                        passportNumberField.setValue(
+                                result.passportNumber() != null
+                                        ? result.passportNumber() : ""
+                        );
+
+                        passportDateField.setValue(result.passportDate());
+
+                        technicalDescriptionField.setValue(
+                                result.technicalDescription() != null
+                                        ? result.technicalDescription() : ""
+                        );
+
+
+                        okofCodeField.setValue(
+                                result.okofCode() != null
+                                        ? result.okofCode() : ""
+                        );
+
+                        taxGroupField.setValue(result.taxDepreciationGroup());
+
+                        Notification.show("Данные успешно распознаны. Проверьте их перед сохранением");
+
+                    } catch (Exception e) {
+                        Notification.show(
+                                "Ошибка распознавания: " + e.getMessage(),
+                                5000,
+                                Notification.Position.MIDDLE
+                        );
+                    }
+                }
+        );
         // 3. Создание диалога
         Dialog dialog = new Dialog();
         dialog.setHeaderTitle(
@@ -215,6 +340,7 @@ public class FixedAssetView extends VerticalLayout {
                                 ? technicalInfo.getTechnicalDescription() : ""
                 );
             }
+
         }
 
         // 4. Создание кнопки сохранения
@@ -293,6 +419,8 @@ public class FixedAssetView extends VerticalLayout {
                     technicalInfo.setTechnicalDescription(technicalDescriptionField.getValue());
 
                     request.setTechnicalInfo(technicalInfo);
+                    // Передаётся ключ загруженной фотографии в запрос
+                    request.setImageKey(uploadedImageKey);
                     if (asset == null) {
                         fixedAssetService.create(request);
                     } else {
@@ -328,7 +456,9 @@ public class FixedAssetView extends VerticalLayout {
                 serialNumberField,
                 passportNumberField,
                 passportDateField,
-                technicalDescriptionField
+                technicalDescriptionField,
+                upload,
+                analyzeButton
         );
 
         dialog.getFooter().add(saveButton);

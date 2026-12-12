@@ -9,3 +9,6 @@ databaseChangeLog:
   - include:
       file: changes/003-create-fixed-assets.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/004-add-image-key-to-fixed-assets.yaml
+      relativeToChangelogFile: true

@@ -50,6 +50,8 @@ public class FixedAsset {
 
     @Embedded
     private AssetTechnicalInfo technicalInfo;
+    @Column(name = "image_key", length = 500)
+    private String imageKey;
 
     @Builder
     public FixedAsset(
@@ -63,7 +65,8 @@ public class FixedAsset {
             LocalDate commissioningDate,
             Integer accountingUsefulLifeMonths,
             Integer taxUsefulLifeMonths,
-            AssetTechnicalInfo technicalInfo
+            AssetTechnicalInfo technicalInfo,
+            String imageKey
     ) {
         this.inventoryNumber = inventoryNumber;
         this.name = name;
@@ -76,6 +79,7 @@ public class FixedAsset {
         this.accountingUsefulLifeMonths = accountingUsefulLifeMonths;
         this.taxUsefulLifeMonths = taxUsefulLifeMonths;
         this.technicalInfo = technicalInfo;
+        this.imageKey = imageKey;
     }
     public void updateDetails(
             String name,
@@ -87,6 +91,7 @@ public class FixedAsset {
             LocalDate commissioningDate,
             Integer accountingUsefulLifeMonths,
             Integer taxUsefulLifeMonths,
+            String imageKey,
             AssetTechnicalInfo technicalInfo
     ) {
         this.name = name;
@@ -99,6 +104,9 @@ public class FixedAsset {
         this.accountingUsefulLifeMonths = accountingUsefulLifeMonths;
         this.taxUsefulLifeMonths = taxUsefulLifeMonths;
         this.technicalInfo = technicalInfo;
+        if (imageKey != null) {
+            this.imageKey = imageKey;
+        }
     }
 }
 
