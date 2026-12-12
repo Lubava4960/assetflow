@@ -33,6 +33,7 @@ public class FixedAssetMapper {
                 .technicalInfo(
                         technicalInfoMapper.toEntity(request.getTechnicalInfo())
                 )
+                .imageKey(request.getImageKey())
                 .build();
     }
 
@@ -54,7 +55,9 @@ public class FixedAssetMapper {
                 request.getCommissioningDate(),
                 request.getAccountingUsefulLifeMonths(),
                 request.getTaxUsefulLifeMonths(),
+                request.getImageKey(),
                 technicalInfo
+
         );
     }
     public FixedAssetResponse toResponse(FixedAsset fixedAsset) {

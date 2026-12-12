@@ -51,6 +51,8 @@ public class FixedAssetRequest {
 
     @Valid
     private AssetTechnicalInfoRequest technicalInfo;
+
+    private String imageKey;
 }
 
 

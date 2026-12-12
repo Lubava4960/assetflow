@@ -6,6 +6,9 @@ import ru.assetflow.config.S3Properties;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 
 import java.util.UUID;
 
@@ -31,7 +34,18 @@ public class S3StorageService {
 
         return key;
     }
+    public byte[] download(String key) {
 
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(properties.getBucket())
+                .key(key)
+                .build();
+
+        ResponseBytes<GetObjectResponse> response =
+                s3Client.getObjectAsBytes(request);
+
+        return response.asByteArray();
+    }
     private String getExtension(String filename) {
         if (filename == null || !filename.contains(".")) {
             return "";
@@ -41,7 +55,11 @@ public class S3StorageService {
 
         if (extension.equals(".jpg")
                 || extension.equals(".jpeg")
-                || extension.equals(".png")) {
+                || extension.equals(".png")
+                || extension.equals(".webp")
+                || extension.equals(".pdf")
+                || extension.equals(".tif")
+                || extension.equals(".tiff")) {
             return extension;
         }
 
